@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محول Base64 الشامل (نصوص وملفات)</title>
+    <style>
+        :root {
+            --primary-color: #4CAF50;
+            --secondary-color: #2196F3;
+            --accent-color: #FF9800;
+            --bg-color: #f4f7f6;
+            --text-color: #333;
+            --border-color: #ccc;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .container {
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 700px;
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--text-color);
+            margin-bottom: 5px;
+        }
+
+        p.subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+
+        /* منطقة السحب والإفلات */
+        .drop-zone {
+            border: 2px dashed var(--secondary-color);
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            background-color: #e3f2fd;
+            color: #1565c0;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        .drop-zone.dragover {
+            background-color: #bbdefb;
+            border-color: #0d47a1;
+            transform: scale(1.02);
+        }
+
+        .drop-zone input[type="file"] {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        textarea {
+            width: 100%;
+            height: 120px;
+            padding: 15px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            font-size: 14px;
+            resize: vertical;
+            box-sizing: border-box;
+            font-family: monospace;
+            direction: ltr;
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: var(--secondary-color);
+            box-shadow: 0 0 5px rgba(33, 150, 243, 0.3);
+        }
+
+        .buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin: 15px 0;
+        }
+
+        button {
+            padding: 12px;
+            font-size: 15px;
+            font-weight: bold;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: opacity 0.3s ease;
+        }
+
+        button:hover { opacity: 0.9; }
+
+        .btn-encode { background-color: var(--primary-color); }
+        .btn-decode { background-color: var(--secondary-color); }
+        .btn-download { background-color: var(--accent-color); grid-column: span 2; }
+        .btn-copy { background-color: #607D8B; width: 100%; margin-top: 10px; }
+
+        .label {
+            font-weight: bold;
+            margin-bottom: 8px;
+            display: block;
+            margin-top: 15px;
+        }
+
+        #status-msg {
+            text-align: center;
+            margin-top: 10px;
+            font-weight: bold;
+            min-height: 20px;
+            font-size: 14px;
+        }
+
+        .error { color: #f44336; }
+        .success { color: #4CAF50; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>محول Base64 الشامل</h1>
+        <p class="subtitle">يدعم النصوص، الصور، ملفات PDF، وغيرها</p>
+        
+        <div class="drop-zone" id="dropZone">
+            <p>📥 اسحب وأفلت الملف هنا لتشفيره<br>أو اضغط لاختيار ملف (صورة، PDF، إلخ)</p>
+            <input type="file" id="fileInput">
+        </div>
+
+        <label class="label" for="inputText">النص أو الكود المدخل:</label>
+        <textarea id="inputText" placeholder="اكتب نصاً، أو الصق كود Base64 هنا..."></textarea>
+
+        <div class="buttons">
+            <button class="btn-encode" onclick="encodeText()">تشفير كنص (Encode)</button>
+            <button class="btn-decode" onclick="decodeText()">فك التشفير كنص (Decode)</button>
+            <button class="btn-download" onclick="decodeToFile()">💾 فك التشفير وحفظ كملف (Download)</button>
+        </div>
+
+        <label class="label" for="outputText">النتيجة:</label>
+        <textarea id="outputText" placeholder="النتيجة ستظهر هنا..." readonly></textarea>
+        
+        <button class="btn-copy" onclick="copyResult()" id="copyBtn">📋 نسخ النتيجة</button>
+        
+        <div id="status-msg"></div>
+    </div>
+
+    <script>
+        const statusMsg = document.getElementById('status-msg');
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+
+        // --- وظائف السحب والإفلات والملفات ---
+
+        // تفعيل تأثيرات السحب
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.add('dragover'), false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.remove('dragover'), false);
+        });
+
+        // عند إفلات ملف
+        dropZone.addEventListener('drop', handleDrop, false);
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            handleFiles(files);
+        }
+
+        // عند اختيار ملف بالضغط
+        fileInput.addEventListener('change', function() {
+            handleFiles(this.files);
+        });
+
+        // دالة تحويل الملف إلى Base64
+        function handleFiles(files) {
+            if (files.length === 0) return;
+            const file = files[0];
+            
+            const reader = new FileReader();
+            
+            reader.onloadstart = () => showMessage("جاري قراءة الملف وتشفيره...", "success");
+            
+            reader.onload = function(e) {
+                const base64String = e.target.result;
+                document.getElementById('outputText').value = base64String;
+                showMessage(`✅ تم تشفير الملف: ${file.name}`, "success");
+                
+                // وضع الكود أيضاً في خانة الإدخال لتسهيل التجربة
+                document.getElementById('inputText').value = base64String; 
+            };
+
+            reader.onerror = () => showMessage("❌ حدث خطأ أثناء قراءة الملف.", "error");
+            
+            reader.readAsDataURL(file); // هذه الدالة تحول الملف مع Data URI (مثل data:image/png;base64)
+        }
+
+        // --- وظائف النصوص ---
+
+        function encodeText() {
+            const input = document.getElementById('inputText').value;
+            if (!input) {
+                showMessage("يرجى إدخال نص أولاً!", "error");
+                return;
+            }
+            try {
+                const encoded = btoa(unescape(encodeURIComponent(input)));
+                document.getElementById('outputText').value = encoded;
+                showMessage("✅ تم تشفير النص بنجاح.", "success");
+            } catch (e) {
+                showMessage("❌ حدث خطأ أثناء التشفير.", "error");
+            }
+        }
+
+        function decodeText() {
+            let input = document.getElementById('inputText').value.trim();
+            if (!input) {
+                showMessage("يرجى إدخال كود Base64 أولاً!", "error");
+                return;
+            }
+            try {
+                // إزالة Data URI إذا كان المستخدم قد لصق كود ملف عن طريق الخطأ
+                if (input.includes('base64,')) {
+                    input = input.split('base64,')[1];
+                }
+                const decoded = decodeURIComponent(escape(atob(input)));
+                document.getElementById('outputText').value = decoded;
+                showMessage("✅ تم فك تشفير النص بنجاح.", "success");
+            } catch (e) {
+                showMessage("❌ خطأ: النص المدخل ليس بصيغة Base64 صحيحة!", "error");
+                document.getElementById('outputText').value = "";
+            }
+        }
+
+        // --- وظيفة استخراج وتحميل الملف ---
+
+        function decodeToFile() {
+            let b64Data = document.getElementById('inputText').value.trim();
+            if(!b64Data) {
+                showMessage("يرجى إدخال كود Base64 الخاص بالملف!", "error");
+                return;
+            }
+
+            let contentType = 'application/octet-stream'; // نوع افتراضي
+            let extension = 'bin'; // امتداد افتراضي
+
+            // استخراج نوع الملف من كود Base64 إذا كان يحتوي على Data URI
+            if (b64Data.startsWith('data:')) {
+                const parts = b64Data.split(';base64,');
+                if (parts.length === 2) {
+                    contentType = parts[0].split(':')[1];
+                    b64Data = parts[1];
+                    
+                    // تحديد الامتداد بناءً على نوع الملف الشائع
+                    if(contentType.includes('pdf')) extension = 'pdf';
+                    else if(contentType.includes('png')) extension = 'png';
+                    else if(contentType.includes('jpeg') || contentType.includes('jpg')) extension = 'jpg';
+                    else if(contentType.includes('gif')) extension = 'gif';
+                    else if(contentType.includes('svg')) extension = 'svg';
+                    else if(contentType.includes('mp3')) extension = 'mp3';
+                    else if(contentType.includes('mp4')) extension = 'mp4';
+                    else if(contentType.includes('zip')) extension = 'zip';
+                    else if(contentType.includes('text/plain')) extension = 'txt';
+                }
+            } else {
+                showMessage("⚠️ الكود لا يحتوي على صيغة الملف (MIME type)، سيتم حفظه كملف .bin", "error");
+                // تأخير بسيط لعرض التحذير ثم المتابعة
+            }
+
+            try {
+                // تحويل كود Base64 إلى مصفوفة بايتات
+                const byteCharacters = atob(b64Data);
+                const byteNumbers = new Array(byteCharacters.length);
+                for (let i = 0; i < byteCharacters.length; i++) {
+                    byteNumbers[i] = byteCharacters.charCodeAt(i);
+                }
+                const byteArray = new Uint8Array(byteNumbers);
+                
+                // إنشاء ملف (Blob) من البايتات
+                const blob = new Blob([byteArray], {type: contentType});
+
+                // إنشاء رابط مؤقت لتحميل الملف
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = `decoded_file.${extension}`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                
+                showMessage(`✅ تم بدء تحميل الملف بصيغة .${extension}`, "success");
+            } catch (e) {
+                showMessage("❌ خطأ: كود Base64 غير صالح لتكوين ملف!", "error");
+            }
+        }
+
+        // --- وظائف مساعدة ---
+
+        function copyResult() {
+            const output = document.getElementById('outputText');
+            if (!output.value) {
+                showMessage("لا يوجد شيء لنسخه!", "error");
+                return;
+            }
+            output.select();
+            output.setSelectionRange(0, 99999);
+            navigator.clipboard.writeText(output.value).then(() => {
+                showMessage("📋 تم نسخ النتيجة إلى الحافظة!", "success");
+            });
+        }
+
+        function showMessage(text, type) {
+            statusMsg.textContent = text;
+            statusMsg.className = type;
+        }
+    </script>
+</body>
+</html>
